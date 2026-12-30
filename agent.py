@@ -1,3 +1,4 @@
+import os
 from typing import Annotated, TypedDict
 from dotenv import load_dotenv
 from langchain_google_genai import (ChatGoogleGenerativeAI, GoogleGenerativeAIEmbeddings)
@@ -8,9 +9,15 @@ from langchain_core.messages import AnyMessage, SystemMessage, HumanMessage, AIM
 from langgraph.graph.message import add_messages
 
 from langgraph.prebuilt import ToolNode, tools_condition
-from tools import llm_with_tools,tools
 
 load_dotenv()
+
+if not os.getenv("GOOGLE_API_KEY"):
+    raise ValueError(
+        "GOOGLE_API_KEY is missing. Please check your .env file"
+    )
+
+from tools import llm_with_tools,tools
 
 #step 1: Define agent state
 class AgentState(TypedDict):
@@ -25,6 +32,12 @@ llm = ChatGoogleGenerativeAI(model="models/gemini-3.5-flash-lite")
 
 #step 3: Connect to existing ChromaDB
 embeddings = GoogleGenerativeAIEmbeddings(model="models/gemini-embedding-001")
+
+if not os.path.isdir("./chroma_db"):
+    raise FileNotFoundError(
+        "ChromaDB database not found. "
+        "Please run index_documents.py first."
+    )
 
 vector_store = Chroma(
     collection_name="langchain",
@@ -53,7 +66,31 @@ def router(state: AgentState):
         "langgraph","rag"
     ]
 
-     # Check current question
+        # Check whether this is a project-related follow-up question
+    history = state["messages"][:-1]
+
+    history_text = " ".join(
+        str(message.content) for message in history
+    ).lower()
+
+    follow_up_phrases = [
+        "which one",
+        "what is its",
+        "what's its",
+        "its purpose",
+        "what does it",
+        "how does it",
+        "why is it",
+        "what about it"
+    ]
+
+    if (
+        any(phrase in question for phrase in follow_up_phrases)
+        and any(keyword in history_text for keyword in project_keywords)
+    ):
+        return {"route": "rag"}
+
+    # Check current question
     if any(keyword in question for keyword in project_keywords):
         return {"route": "rag"}
 
@@ -63,7 +100,8 @@ def router(state: AgentState):
         return {"route": "rag"}
     return {"route" : "general"}
     '''
-
+    # Default route for general and personal questions
+    return {"route": "general"}
 
 #step 5: decide the next node
 def route_question(state: AgentState):
@@ -78,13 +116,60 @@ def route_question(state: AgentState):
 
 #step 6: create Retrieval node
 def retrieve_documents(state: AgentState):
-    retrieved_docs = vector_store.similarity_search(state["question"], k=3)
+    # Get previous conversation messages
+    history = state["messages"][:-1]
+
+    # Rewrite follow-up question into a standalone search query
+    if history:
+        prompt = [
+            SystemMessage(
+                content="""
+                Rewrite the latest user question into a standalone
+                question suitable for searching project documents.
+
+                Use the conversation history to understand references
+                such as 'it', 'its', and 'which one'.
+
+                Return only the rewritten question.
+                Do not answer the question.
+                """
+            )
+        ] + history + [
+            HumanMessage(content=state["question"])
+        ]
+
+        response = llm.invoke(prompt)
+        search_query = response.text.strip()
+
+    else:
+        search_query = state["question"]
+
+    print("Search query:", search_query)
+
+    # Search ChromaDB using the rewritten question
+    retrieved_docs = vector_store.similarity_search(search_query, k=3)
     context = "\n\n".join(doc.page_content for doc in retrieved_docs)
+
+    print("\nRetrieved document chunks:")
+
+    for doc in retrieved_docs:
+        print("--------------------")
+        print(doc.page_content)
+
     return {"context": context}
 
 
 #step 7: Create a RAG answer node
 def rag_answer(state: AgentState):
+    
+    if not state["context"].strip():
+        answer = "The answer was not found in the documents."
+
+        return {
+            "answer": answer,
+            "messages": [AIMessage(content=answer)]
+        }
+    
     prompt = f"""
              Answer the question using only the context below.
 
@@ -111,8 +196,21 @@ def rag_answer(state: AgentState):
 
 #step 8: Create a general chatbot node
 def general_chatbot(state: AgentState):
-    response = llm.invoke(state["question"])
-    return {"answer": response.text, "route" : "general"}
+    conversation = [
+        SystemMessage(
+            content ="You are a helpful assistant. Use the conversation history "
+                    "to answer follow-up questions. Remember information the "
+                    "user shares during this conversation."
+        )
+    ] + state["messages"]
+
+    #response = llm.invoke(state["question"])
+    response = llm.invoke(conversation)
+    return {
+        "answer": response.text, 
+        "route" : "general",
+        "messages" : [AIMessage(content=response.text)]
+    }
 
 #step 12:Create tool-calling chatbot
 '''
@@ -193,19 +291,30 @@ config = {
 while True:
     question = input("\n Ask a question (exit to quit): ")
 
-    if question.lower() == "exit":
+    if question.lower() in ["exit", "quit"]:
+        print("bye")
         break
 
-    result = agent.invoke({
-        "question": question, 
-        "context": "", 
-        "answer": "", 
-        "route": "",
-        "messages": [HumanMessage(content=question)]
-        }, config=config)
+    if not question.strip():
+        print("Please enter a question")
+        continue
 
-    print("Selected route", result["route"])
+    try:
+        #raise Exception("Simulated API connection error")
+        result = agent.invoke({
+            "question": question, 
+            "context": "", 
+            "answer": "", 
+            "route": "",
+            "messages": [HumanMessage(content=question)]
+            }, config=config)
+
+        print("Selected route", result["route"])
 
 
-    print("Answer", result["answer"])
+        print("Answer", result["answer"])
+
+    except Exception as e:
+            print("An error occurred while processing your question.")
+            print("Error details:", str(e))
 
