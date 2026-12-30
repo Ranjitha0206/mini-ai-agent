@@ -26,3 +26,19 @@ The agent will support document search and a simple calculator tool.
 
 Limitations:
 The agent can only provide document-specific answers based on the available knowledge base. If the information is unavailable, it should indicate that the answer was not found in the documents.
+
+
+Technology Details:
+
+ChromaDB is the vector database used in this project.
+It stores document embeddings (numerical representations
+of text) and supports similarity search to retrieve
+relevant information.
+
+In this project, ChromaDB is used to store and retrieve
+document chunks for the Retrieval-Augmented Generation
+(RAG) workflow.
+
+The purpose of ChromaDB is to help the AI agent find
+relevant information from stored documents and provide
+context to the Gemini language model.

@@ -26,24 +26,30 @@ def calculator(a:float, b:float, operation:str) -> str:
     Suppotyed operations: add, subtract, multiply,divide
     """
 
-    if operation == "add":
-        result = a + b
+    try:
+        operation = operation.lower().strip()
 
-    elif operation == "subtract":
-        result = a - b          
+        if operation == "add":
+            result = a + b
 
-    elif operation == "multiply":
-        result = a * b
+        elif operation == "subtract":
+            result = a - b
 
-    elif operation == "divide":
-        if b != 0:
+        elif operation == "multiply":
+            result = a * b
+
+        elif operation == "divide":
+            if b == 0:
+                return "Error: Division by zero is not allowed."
             result = a / b
-        else:
-            return "Error: Division by zero is not allowed."
-    else:
-        return "Invalid operation. Use add, subtract, multiply, or divide"
 
-    return f"Result: {result}"
+        else:
+            return "Invalid operation. Use add, subtract, multiply, or divide."
+
+        return f"Result: {result}"
+
+    except Exception as e:
+        return f"Calculator error: {str(e)}"
 
 
 #Create document Serach tool
@@ -54,14 +60,20 @@ def search_documents(query:str) -> str:
     Use this tool to answer questions about the project, its technologies,
     architecture, workflow, and database.
     """
-    retrieved_docs = vector_store.similarity_search(query, k=3)
-    
-    if not retrieved_docs:
-        return "No relevant information found in the documents."
+    try:
+        retrieved_docs = vector_store.similarity_search(query, k=3)
 
-    context = "\n\n".join(doc.page_content for doc in retrieved_docs)
-    
-    return context
+        if not retrieved_docs:
+            return "No relevant information found in the documents."
+
+        context = "\n\n".join(
+            doc.page_content for doc in retrieved_docs
+        )
+
+        return context
+
+    except Exception as e:
+        return f"Document search error: {str(e)}"
 
 
 #Create a list of available tools    
@@ -114,20 +126,20 @@ if __name__=="__main__":
                 )
             )
 
-            #step 6: Send the complete conversation to gemini
+        #step 6: Send the complete conversation to gemini
 
-            messages = [
-                HumanMessage(content=question),
-                response,
-                *tool_messages
-            ]
+        messages = [
+            HumanMessage(content=question),
+            response,
+            *tool_messages
+        ]
 
 
 
-            #step 5: Send the result back to Gemini
-            final_response = llm.invoke(messages)
+        #step 5: Send the result back to Gemini
+        final_response = llm.invoke(messages)
 
-            print("\n Final Answer:", final_response.text)
+        print("\n Final Answer:", final_response.text)
 
     else:
         print("\n Final answer:", response.text)
