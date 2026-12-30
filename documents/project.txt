@@ -1,0 +1,28 @@
+
+Mini AI Agent Project Documentation
+
+Project Name: Mini AI Agent
+
+Technology Stack:
+Python 3.14
+LangChain
+LangGraph
+Google Gemini
+ChromaDB
+
+Project Purpose:
+This project demonstrates an AI agent that can answer questions using document retrieval, process user queries, and use tools when needed.
+
+RAG Functionality:
+The agent loads text documents, splits them into smaller chunks, converts the chunks into embeddings, and stores them in a vector database.
+
+When a user asks a question, the system retrieves relevant document chunks and passes them to the Gemini model as context.
+
+Agent Workflow:
+LangGraph manages the agent workflow using nodes, state, and conditional routing.
+
+Tools:
+The agent will support document search and a simple calculator tool.
+
+Limitations:
+The agent can only provide document-specific answers based on the available knowledge base. If the information is unavailable, it should indicate that the answer was not found in the documents.
